@@ -208,7 +208,18 @@ def jackknife_angle(p: Truck) -> float:
     Beyond it, phi_1 grows whatever the steering does (the trailers behind do not affect
     phi_1). pi/2 if full steering recovers every angle below pi/2."""
     # TODO: the steady-state hitch angle at full lock, u = u_max (a root for brentq)
-    raise NotImplementedError('TODO: the steady-state hitch angle at full lock, u = u_max (a root for brentq)')
+    umax = p.u_max
+    M = p.M
+    L1 = p.trailers[0].L
+
+    def dphi1(phi1):
+        return np.sin(phi1) - umax * (L1 + M * np.cos(phi1))
+
+    if dphi1(np.pi / 2) <= 0:
+        return np.pi / 2
+
+    return brentq(dphi1, 0, np.pi / 2)
+    # raise NotImplementedError("TODO: the steady-state hitch angle at full lock, u = u_max (a root for brentq)")
 
 
 def discrete_linear_model(p: Truck, d: int, ds: float) -> tuple[np.ndarray, np.ndarray]:
@@ -251,4 +262,6 @@ def linearization_error(
     """
     (A, B), (C, c0) = discrete_linear_model(p, d, ds), linear_corners(p)
     # TODO: sample the angles and u on the grid, compare one exact step (advance) and the corners with the linear model
-    raise NotImplementedError('TODO: sample the angles and u on the grid, compare one exact step (advance) and the corners with the linear model')
+    raise NotImplementedError(
+        "TODO: sample the angles and u on the grid, compare one exact step (advance) and the corners with the linear model"
+    )
