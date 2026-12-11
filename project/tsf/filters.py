@@ -50,7 +50,11 @@ def default_tuning(kind: str, p: Truck) -> Tuning:
     x = (y, theta, phi_1, ..., phi_n). The filters, the scripts and the tests use it unless they
     are given another."""
     # TODO: horizon N, LQR weights Q (3 x 3) and R (1 x 1), and angle_lim (tube and nonlinear filters) of each filter
-    raise NotImplementedError('TODO: horizon N, LQR weights Q (3 x 3) and R (1 x 1), and angle_lim (tube and nonlinear filters) of each filter')
+    if kind == "linear":
+        tuning = Tuning(20, np.eye(3), np.eye(1))
+        return tuning
+    else :
+        raise NotImplementedError('TODO: horizon N, LQR weights Q (3 x 3) and R (1 x 1), and angle_lim (tube and nonlinear filters) of each filter')
 
 
 @dataclass
