@@ -107,17 +107,17 @@ def linear_setup(
             np.full((len(A) - 1, 1), LIN_LIM),
         ]
     )
-    h = h.ravel() # pr avoir un vecteur taille 20 et non une matrice taille (20, 1)
+    h = h.ravel()  # pr avoir un vecteur taille 20 et non une matrice taille (20, 1)
     X = Polyhedron.from_Hrep(H, h)
     X.minHrep()
 
     K = lqr(A, B, tuning.Q, tuning.R)
 
     H2 = np.vstack([H, K, -K])
-    h2 = np.concatenate([h, [p.u_max, p.u_max]]) # concatenate garde le type "vecteur". Vstack aurait foutu le boxon
+    h2 = np.concatenate([h, [p.u_max, p.u_max]])  # concatenate garde le type "vecteur". Vstack aurait foutu le boxon
     X2 = Polyhedron.from_Hrep(H2, h2)
     Xf = max_invariant_set(A + B @ K, X2)
-    
+
     return LinearSetup(A, B, K, X, Xf)
     # TODO: Xf: maximal invariant set of A + B K in X and |K x| <= u_max
 
@@ -266,11 +266,17 @@ class LinearFilter:
         X, U = cp.Variable((N + 1, nx), name="x"), cp.Variable((N, 1), name="u")
         x0, u_D = cp.Parameter(nx, name="x0"), cp.Parameter(name="u_D")
         # TODO: constraints: x_0, the linear dynamics, x_k in X (k >= 1), x_N in Xf, |u_k| <= u_max
-        raise NotImplementedError(
-            "TODO: constraints: x_0, the linear dynamics, x_k in X (k >= 1), x_N in Xf, |u_k| <= u_max"
-        )
+
+        constraints = []
+        constraints.append(X[0, :] == x0)
+        for k in range(N):
+            constraints.append(X[k + 1] == lin.A @ X[k] + lin.B @ U[k])
+            constraints.append(lin.X.A @ X[k] <= lin.X.b)
+            constraints.append(cp.abs(U[k]) <= km)
+        constraints.append(lin.Xf.A @ X[N] <= lin.Xf.b)
+
         # TODO: cost: (u_0 - u_D)^2 + EPS * sum_k u_k^2
-        raise NotImplementedError("TODO: cost: (u_0 - u_D)^2 + EPS * sum_k u_k^2")
+        cost = cp.square(U[0] - u_D) + EPS * cp.sum_squares(U)
         self.U, self.x0, self.u_D = U, x0, u_D
         self.problem = cp.Problem(cp.Minimize(cost), constraints)
 
