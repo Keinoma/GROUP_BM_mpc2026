@@ -53,8 +53,10 @@ def default_tuning(kind: str, p: Truck) -> Tuning:
     if kind == "linear":
         tuning = Tuning(20, np.eye(3), np.eye(1))
         return tuning
-    else :
-        raise NotImplementedError('TODO: horizon N, LQR weights Q (3 x 3) and R (1 x 1), and angle_lim (tube and nonlinear filters) of each filter')
+    else:
+        raise NotImplementedError(
+            "TODO: horizon N, LQR weights Q (3 x 3) and R (1 x 1), and angle_lim (tube and nonlinear filters) of each filter"
+        )
 
 
 @dataclass
@@ -89,10 +91,37 @@ def linear_setup(
     tuning = default_tuning("linear", p) if tuning is None else tuning
     (A, B), (C, c0) = discrete_linear_model(p, d, ds), linear_corners(p)
     # TODO: X: linear corner rows within width / 2 - margin, and |theta|, |phi_i| <= LIN_LIM
-    raise NotImplementedError('TODO: X: linear corner rows within width / 2 - margin, and |theta|, |phi_i| <= LIN_LIM')
+    print("A", np.size(A, 0))
+    print("B", np.size(B, 0))
+    print("C", np.size(C, 0))
+    print("A", np.size(A, 1))
+    print("B", np.size(B, 1))
+    print("C", np.size(C, 1))
+
+    H = np.vstack([C, -C, np.eye(len(A))[1:], -np.eye(len(A))[1:]])
+    h = np.vstack(
+        [
+            width / 2 - margin - c0.reshape(-1, 1),
+            width / 2 - margin + c0.reshape(-1, 1),
+            np.full((len(A) - 1, 1), LIN_LIM),
+            np.full((len(A) - 1, 1), LIN_LIM),
+        ]
+    ).squeeze()
+    print("H", H)
+    print("h", h)
+
+    print("H", H.shape)
+    print("h", h.shape)
+
+    X = Polyhedron.from_Hrep(H, h)
+    X.minHrep()
     K = lqr(A, B, tuning.Q, tuning.R)
+    H2 = np.vstack([H, K, -K])
+    h2 = np.vstack([h, [[p.u_max]], [[p.u_max]]])
+    X2 = Polyhedron.from_Hrep(H2, h2)
+    Xf = max_invariant_set(A + B @ K, X2)
+    return LinearSetup(A, B, K, X, Xf)
     # TODO: Xf: maximal invariant set of A + B K in X and |K x| <= u_max
-    raise NotImplementedError('TODO: Xf: maximal invariant set of A + B K in X and |K x| <= u_max')
 
 
 def lqr(A: np.ndarray, B: np.ndarray, Q: np.ndarray, R: np.ndarray) -> np.ndarray:
@@ -150,7 +179,7 @@ def nonlinear_setup(
     A, B, X, W = robust_constraints(p, width, d, ds, margin, cast(float, tuning.angle_lim))
     K = lqr(A, B, tuning.Q, tuning.R)
     # TODO: Xf: maximal robust invariant set of A + B K in X and |K x| <= u_max, errors in W
-    raise NotImplementedError('TODO: Xf: maximal robust invariant set of A + B K in X and |K x| <= u_max, errors in W')
+    raise NotImplementedError("TODO: Xf: maximal robust invariant set of A + B K in X and |K x| <= u_max, errors in W")
 
 
 def invariance_violation(
@@ -211,7 +240,9 @@ def tube_setup(
     terminal = default_tuning("linear", p)
     K, K_e = lqr(A, B, terminal.Q, terminal.R), lqr(A, B, tuning.Q, tuning.R)
     # TODO: E (robust_error_set of A + B K_e in the directions of X and of +-K_e), X_tilde = X - E, u_tilde = u_max - max over e in E of |K_e e|, and Xf_tilde: maximal invariant set of A + B K in X_tilde and |K z| <= u_tilde
-    raise NotImplementedError('TODO: E (robust_error_set of A + B K_e in the directions of X and of +-K_e), X_tilde = X - E, u_tilde = u_max - max over e in E of |K_e e|, and Xf_tilde: maximal invariant set of A + B K in X_tilde and |K z| <= u_tilde')
+    raise NotImplementedError(
+        "TODO: E (robust_error_set of A + B K_e in the directions of X and of +-K_e), X_tilde = X - E, u_tilde = u_max - max over e in E of |K_e e|, and Xf_tilde: maximal invariant set of A + B K in X_tilde and |K z| <= u_tilde"
+    )
 
 
 def align(theta: float) -> tuple[float, float]:
@@ -237,9 +268,11 @@ class LinearFilter:
         X, U = cp.Variable((N + 1, nx), name="x"), cp.Variable((N, 1), name="u")
         x0, u_D = cp.Parameter(nx, name="x0"), cp.Parameter(name="u_D")
         # TODO: constraints: x_0, the linear dynamics, x_k in X (k >= 1), x_N in Xf, |u_k| <= u_max
-        raise NotImplementedError('TODO: constraints: x_0, the linear dynamics, x_k in X (k >= 1), x_N in Xf, |u_k| <= u_max')
+        raise NotImplementedError(
+            "TODO: constraints: x_0, the linear dynamics, x_k in X (k >= 1), x_N in Xf, |u_k| <= u_max"
+        )
         # TODO: cost: (u_0 - u_D)^2 + EPS * sum_k u_k^2
-        raise NotImplementedError('TODO: cost: (u_0 - u_D)^2 + EPS * sum_k u_k^2')
+        raise NotImplementedError("TODO: cost: (u_0 - u_D)^2 + EPS * sum_k u_k^2")
         self.U, self.x0, self.u_D = U, x0, u_D
         self.problem = cp.Problem(cp.Minimize(cost), constraints)
 
@@ -276,7 +309,9 @@ class TubeFilter:
         Z, V = cp.Variable((N + 1, nx), name="z"), cp.Variable((N, 1), name="v")
         x0, u_D = cp.Parameter(nx, name="x0"), cp.Parameter(name="u_D")
         # TODO: tube MPC: x_0 - z_0 in E, z_k in X_tilde, z_N in Xf_tilde, |v_k| <= u_tilde, applied input u_0 = v_0 + K_e (x_0 - z_0)
-        raise NotImplementedError('TODO: tube MPC: x_0 - z_0 in E, z_k in X_tilde, z_N in Xf_tilde, |v_k| <= u_tilde, applied input u_0 = v_0 + K_e (x_0 - z_0)')
+        raise NotImplementedError(
+            "TODO: tube MPC: x_0 - z_0 in E, z_k in X_tilde, z_N in Xf_tilde, |v_k| <= u_tilde, applied input u_0 = v_0 + K_e (x_0 - z_0)"
+        )
         self.Z, self.V, self.x0, self.u_D = Z, V, x0, u_D
         self.problem = cp.Problem(cp.Minimize(cost), constraints)
         self.spread = np.array([lp_max(e, tube.E.A, tube.E.b) for e in np.eye(nx)])  # E is symmetric
@@ -335,9 +370,11 @@ class NonlinearFilter:
             (X, U), (x0, u_D, theta_a, s) = variables, params
             xN = sc.concat([s * X[N, :1], X[N, 1:2] - theta_a, X[N, 2:]])  # x_N in the coordinates of Xf
             # TODO: eq: x_0 and the exact dynamics (step); ineq: corners within the walls (walls), xN in Xf
-            raise NotImplementedError('TODO: eq: x_0 and the exact dynamics (step); ineq: corners within the walls (walls), xN in Xf')
+            raise NotImplementedError(
+                "TODO: eq: x_0 and the exact dynamics (step); ineq: corners within the walls (walls), xN in Xf"
+            )
             # TODO: cost: (u_0 - u_D)^2 + EPS * sum_k u_k^2
-            raise NotImplementedError('TODO: cost: (u_0 - u_D)^2 + EPS * sum_k u_k^2')
+            raise NotImplementedError("TODO: cost: (u_0 - u_D)^2 + EPS * sum_k u_k^2")
             lb, ub = (sc.const(-phi_bounds), sc.const(-km)), (sc.const(phi_bounds), sc.const(km))
             return sc.ProblemSpec(minimize=cost, eq=tuple(eq), ineq=tuple(ineq), lb=lb, ub=ub)
 
