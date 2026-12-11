@@ -32,6 +32,7 @@ from scipy.optimize import linprog
 from tsf.model import Truck, advance, corners, discrete_linear_model, linear_corners, linearization_error, rk4
 from tsf.sets import lp_max, max_invariant_set, max_robust_invariant_set, robust_error_set, tighten
 
+
 EPS = 1e-3  # small weight on the rest of the plan, so that the displayed plan is unique
 LIN_LIM = np.deg2rad(30.0)  # |theta|, |phi| bounds that keep the linear model meaningful
 PHI_LIM = np.deg2rad(55.0)  # hitch bound of the nonlinear filter (the hitch's limit is 60 deg)
@@ -51,7 +52,7 @@ def default_tuning(kind: str, p: Truck) -> Tuning:
     are given another."""
     # TODO: horizon N, LQR weights Q (3 x 3) and R (1 x 1), and angle_lim (tube and nonlinear filters) of each filter
     if kind == "linear":
-        tuning = Tuning(20, np.eye(3), np.eye(1))
+        tuning = Tuning(30, np.diag([1.0, 100.0, 100.0]), np.eye(1))
         return tuning
     else:
         raise NotImplementedError(
@@ -88,15 +89,9 @@ def linear_setup(
     p: Truck, width: float, d: int, ds: float, margin: float = 0.1, tuning: Tuning | None = None
 ) -> LinearSetup:
     """Linear model, constraints and terminal set in aligned coordinates x = (y, theta, phi_1, ..., phi_n)."""
-    tuning = default_tuning("linear", p) if tuning is None else tuning
+    # tuning = default_tuning("linear", p) if tuning is None else tuning
     (A, B), (C, c0) = discrete_linear_model(p, d, ds), linear_corners(p)
     # TODO: X: linear corner rows within width / 2 - margin, and |theta|, |phi_i| <= LIN_LIM
-    print("A", np.size(A, 0))
-    print("B", np.size(B, 0))
-    print("C", np.size(C, 0))
-    print("A", np.size(A, 1))
-    print("B", np.size(B, 1))
-    print("C", np.size(C, 1))
 
     H = np.vstack([C, -C, np.eye(len(A))[1:], -np.eye(len(A))[1:]])
     h = np.vstack(
@@ -271,7 +266,7 @@ class LinearFilter:
         constraints.append(X[0, :] == x0)
         for k in range(N):
             constraints.append(X[k + 1] == lin.A @ X[k] + lin.B @ U[k])
-            constraints.append(lin.X.A @ X[k] <= lin.X.b)
+            constraints.append(lin.X.A @ X[k + 1] <= lin.X.b)
             constraints.append(cp.abs(U[k]) <= km)
         constraints.append(lin.Xf.A @ X[N] <= lin.Xf.b)
 
