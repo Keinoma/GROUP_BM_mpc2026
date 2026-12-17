@@ -261,20 +261,22 @@ def linearization_error(
     and (r_lo, r_hi), the range of each corner's error y_corner - (C x + c0).
     """
     (A, B), (C, c0) = discrete_linear_model(p, d, ds), linear_corners(p)
-    # TODO: sample the angles and u on the grid, compare one exact step (advance) and the corners with the linear model
-    phi = np.linspace(-angle_lim, angle_lim, n)
-    theta = np.linspace(-angle_lim, angle_lim, n)
-    u = np.linspace(-p.u_max, p.u_max, n)
-    Phi, Theta, U = np.meshgrid(phi, theta, u)
 
-    u_grid = U.ravel()
+    # TODO: sample the angles and u on the grid, compare one exact step (advance) and the corners with the linear model
+    n_angles = len(p.trailers) + 1
+    angles = np.linspace(-angle_lim, angle_lim, n)
+    u = np.linspace(-p.u_max, p.u_max, n)
+    grid = np.meshgrid(*([angles] * n_angles), u, indexing="ij")
+
+    u_grid = grid[-1].ravel()
+
+    angles_grid = np.vstack([g.ravel() for g in grid[:-1]])
 
     x_full = np.vstack(
         [
-            np.zeros((1, Phi.size)),
-            np.zeros((1, Phi.size)),
-            Phi.ravel()[None, :],
-            Theta.ravel()[None, :],
+            np.zeros((1, angles_grid.shape[1])),
+            np.zeros((1, angles_grid.shape[1])),
+            angles_grid,
         ]
     )
 
