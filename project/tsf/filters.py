@@ -55,7 +55,7 @@ def default_tuning(kind: str, p: Truck) -> Tuning:
         tuning = Tuning(20, np.diag([1.0, 100.0, 100.0]), 1000 * np.eye(1))
         return tuning
     elif kind == "tube":
-        tuning = Tuning(40, np.eye(3), np.eye(1), angle_lim=np.deg2rad(20.0))
+        tuning = Tuning(40, np.diag([1.0, 100.0, 150.0]), np.eye(1), angle_lim=np.deg2rad(20.0))
         return tuning
     else:
         raise NotImplementedError(
