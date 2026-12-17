@@ -58,7 +58,9 @@ def default_tuning(kind: str, p: Truck) -> Tuning:
         tuning = Tuning(40, np.diag([1.0, 100.0, 150.0]), np.eye(1), angle_lim=np.deg2rad(20.0))
         return tuning
     elif kind == "nonlinear":
-        tuning = Tuning(40, np.diag([1.0, 100.0, 150.0]), np.eye(1), angle_lim=np.deg2rad(20.0))
+        n = len(p.trailers)
+        angle_lim = np.deg2rad(20.0 if n == 1 else 12.0)
+        tuning = Tuning(40, np.diag([1.0, 100.0] + [150.0] * n), np.eye(1), angle_lim=angle_lim)
         return tuning
     else:
         raise NotImplementedError(

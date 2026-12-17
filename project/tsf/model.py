@@ -262,30 +262,18 @@ def linearization_error(
     """
     (A, B), (C, c0) = discrete_linear_model(p, d, ds), linear_corners(p)
     # TODO: sample the angles and u on the grid, compare one exact step (advance) and the corners with the linear model
-    phi = np.linspace(-angle_lim, angle_lim, n)
-    theta = np.linspace(-angle_lim, angle_lim, n)
-    u = np.linspace(-p.u_max, p.u_max, n)
-    Phi, Theta, U = np.meshgrid(phi, theta, u)
+    nx = len(A)  # 2 + nombre de remorques
+    # un axe par angle (theta, phi_1, ..., phi_n), plus un pour u
+    axes = [np.linspace(-angle_lim, angle_lim, n)] * (nx - 1) + [np.linspace(-p.u_max, p.u_max, n)]
+    grid = np.array([g.ravel() for g in np.meshgrid(*axes, indexing="ij")])
+    angles, u_grid = grid[:-1], grid[-1]
 
-    u_grid = U.ravel()
-
-    x_full = np.vstack(
-        [
-            np.zeros((1, Phi.size)),
-            np.zeros((1, Phi.size)),
-            Phi.ravel()[None, :],
-            Theta.ravel()[None, :],
-        ]
-    )
+    x_full = np.vstack([np.zeros((2, u_grid.size)), angles])  # px = py = 0
 
     x_next = A @ x_full[1:] + B @ u_grid[None, :]
     x_plus = advance(x_full, u_grid, d, ds, p)
     w_max = np.max(np.abs(x_plus[1:] - x_next), axis=1)
 
-    pose_lat = corners(x_full, p)[:, 1]
-    pred_lat = C @ x_full[1:] + c0[:, None]
-    errors = pose_lat - pred_lat
-    r_lo = np.min(errors)
-    r_hi = np.max(errors)
-
-    return w_max, r_lo, r_hi
+    errors = corners(x_full, p)[:, 1] - (C @ x_full[1:] + c0[:, None])
+    
+    return w_max, np.min(errors), np.max(errors)
