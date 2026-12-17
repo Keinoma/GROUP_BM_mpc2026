@@ -266,7 +266,11 @@ def tube_setup(
     u_tilde = p.u_max - u_error
     if u_tilde <= 0.0:
         raise RuntimeError("tube MPC: the tightened input bound is negative, reduce the corridor width")
-    Xf_tilde = max_invariant_set(A + B @ K, X_tilde)
+
+    # la loi terminale v = K z doit aussi respecter la borne resserrée |K z| <= u_tilde
+    H = np.vstack([X_tilde.A, K, -K])
+    h = np.concatenate([X_tilde.b, [u_tilde, u_tilde]])
+    Xf_tilde = max_invariant_set(A + B @ K, Polyhedron.from_Hrep(H, h))
 
     return TubeSetup(A, B, K, K_e, W, E, X_tilde, u_tilde, Xf_tilde)
 
