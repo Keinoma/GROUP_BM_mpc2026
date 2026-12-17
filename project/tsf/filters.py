@@ -52,7 +52,10 @@ def default_tuning(kind: str, p: Truck) -> Tuning:
     are given another."""
     # TODO: horizon N, LQR weights Q (3 x 3) and R (1 x 1), and angle_lim (tube and nonlinear filters) of each filter
     if kind == "linear":
-        tuning = Tuning(30, np.diag([1.0, 100.0, 100.0]), np.eye(1))
+        tuning = Tuning(20, np.diag([1.0, 100.0, 100.0]), 1000 * np.eye(1))
+        return tuning
+    elif kind == "tube":
+        tuning = Tuning(40, np.eye(3), np.eye(1), angle_lim=np.deg2rad(15.0))
         return tuning
     else:
         raise NotImplementedError(
@@ -89,7 +92,7 @@ def linear_setup(
     p: Truck, width: float, d: int, ds: float, margin: float = 0.1, tuning: Tuning | None = None
 ) -> LinearSetup:
     """Linear model, constraints and terminal set in aligned coordinates x = (y, theta, phi_1, ..., phi_n)."""
-    # tuning = default_tuning("linear", p) if tuning is None else tuning
+    tuning = default_tuning("linear", p) if tuning is None else tuning
     (A, B), (C, c0) = discrete_linear_model(p, d, ds), linear_corners(p)
     # TODO: X: linear corner rows within width / 2 - margin, and |theta|, |phi_i| <= LIN_LIM
 
@@ -233,9 +236,21 @@ def tube_setup(
     terminal = default_tuning("linear", p)
     K, K_e = lqr(A, B, terminal.Q, terminal.R), lqr(A, B, tuning.Q, tuning.R)
     # TODO: E (robust_error_set of A + B K_e in the directions of X and of +-K_e), X_tilde = X - E, u_tilde = u_max - max over e in E of |K_e e|, and Xf_tilde: maximal invariant set of A + B K in X_tilde and |K z| <= u_tilde
-    raise NotImplementedError(
-        "TODO: E (robust_error_set of A + B K_e in the directions of X and of +-K_e), X_tilde = X - E, u_tilde = u_max - max over e in E of |K_e e|, and Xf_tilde: maximal invariant set of A + B K in X_tilde and |K z| <= u_tilde"
-    )
+    directions = np.vstack([X.A, K_e[0], -K_e[0]])
+
+    E = robust_error_set(A + B @ K_e, W, directions)
+
+    X_tilde = tighten(X, E)
+    if X_tilde.is_empty:
+        raise RuntimeError("tube MPC: the tightened terminal set is empty, reduce the horizon or the corridor width")
+
+    u_error = lp_max(K_e[0], E.A, E.b)
+    u_tilde = p.u_max - u_error
+    if u_tilde <= 0.0:
+        raise RuntimeError("tube MPC: the tightened input bound is negative, reduce the corridor width")
+    Xf_tilde = max_invariant_set(A + B @ K, X_tilde)
+
+    return TubeSetup(A, B, K, K_e, W, Es, X_tilde, u_tilde, Xf_tilde)
 
 
 def align(theta: float) -> tuple[float, float]:
