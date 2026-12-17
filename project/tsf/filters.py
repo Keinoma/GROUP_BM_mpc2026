@@ -57,6 +57,9 @@ def default_tuning(kind: str, p: Truck) -> Tuning:
     elif kind == "tube":
         tuning = Tuning(40, np.diag([1.0, 100.0, 150.0]), np.eye(1), angle_lim=np.deg2rad(20.0))
         return tuning
+    elif kind == "nonlinear":
+        tuning = Tuning(40, np.eye(3), np.eye(1), angle_lim=np.deg2rad(15.0))
+        return tuning
     else:
         raise NotImplementedError(
             "TODO: horizon N, LQR weights Q (3 x 3) and R (1 x 1), and angle_lim (tube and nonlinear filters) of each filter"
@@ -175,7 +178,11 @@ def nonlinear_setup(
     A, B, X, W = robust_constraints(p, width, d, ds, margin, cast(float, tuning.angle_lim))
     K = lqr(A, B, tuning.Q, tuning.R)
     # TODO: Xf: maximal robust invariant set of A + B K in X and |K x| <= u_max, errors in W
-    raise NotImplementedError("TODO: Xf: maximal robust invariant set of A + B K in X and |K x| <= u_max, errors in W")
+    H2 = np.vstack([X.A, K, -K])
+    h2 = np.concatenate([X.b, [p.u_max, p.u_max]])
+    X2 = Polyhedron.from_Hrep(H2, h2)
+    Xf = max_robust_invariant_set(A + B @ K, X2, W)
+    return LinearSetup(A, B, K, X, Xf)
 
 
 def invariance_violation(

@@ -94,7 +94,7 @@ def compare_tube_tunings(
     width=12.0,
     d=-1,
     ds=0.25,
-    horizons=(5, 10, 20, 30, 40, 50),
+    horizons=(5, 10, 20, 30, 40, 50, 75, 100, 125, 150, 175, 200),
     tol_deg=0.1,
 ):
     """Compare Q weightings over different prediction horizons."""
