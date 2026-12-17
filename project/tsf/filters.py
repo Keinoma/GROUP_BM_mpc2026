@@ -250,7 +250,7 @@ def tube_setup(
         raise RuntimeError("tube MPC: the tightened input bound is negative, reduce the corridor width")
     Xf_tilde = max_invariant_set(A + B @ K, X_tilde)
 
-    return TubeSetup(A, B, K, K_e, W, Es, X_tilde, u_tilde, Xf_tilde)
+    return TubeSetup(A, B, K, K_e, W, E, X_tilde, u_tilde, Xf_tilde)
 
 
 def align(theta: float) -> tuple[float, float]:
