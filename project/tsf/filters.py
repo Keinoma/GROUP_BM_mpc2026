@@ -55,7 +55,7 @@ def default_tuning(kind: str, p: Truck) -> Tuning:
         tuning = Tuning(20, np.diag([1.0, 100.0, 100.0]), 1000 * np.eye(1))
         return tuning
     elif kind == "tube":
-        tuning = Tuning(40, np.eye(3), np.eye(1), angle_lim=np.deg2rad(15.0))
+        tuning = Tuning(40, np.eye(3), np.eye(1), angle_lim=np.deg2rad(20.0))
         return tuning
     else:
         raise NotImplementedError(
@@ -323,9 +323,16 @@ class TubeFilter:
         Z, V = cp.Variable((N + 1, nx), name="z"), cp.Variable((N, 1), name="v")
         x0, u_D = cp.Parameter(nx, name="x0"), cp.Parameter(name="u_D")
         # TODO: tube MPC: x_0 - z_0 in E, z_k in X_tilde, z_N in Xf_tilde, |v_k| <= u_tilde, applied input u_0 = v_0 + K_e (x_0 - z_0)
-        raise NotImplementedError(
-            "TODO: tube MPC: x_0 - z_0 in E, z_k in X_tilde, z_N in Xf_tilde, |v_k| <= u_tilde, applied input u_0 = v_0 + K_e (x_0 - z_0)"
-        )
+        constraints = []
+        constraints.append(tube.E.A @ (x0 - Z[0]) <= tube.E.b)
+        for k in range(N):
+            constraints.append(Z[k + 1] == tube.A @ Z[k] + tube.B @ V[k])
+            constraints.append(tube.X_tilde.A @ Z[k + 1] <= tube.X_tilde.b)
+            constraints.append(cp.abs(V[k]) <= tube.u_tilde)
+        constraints.append(tube.Xf_tilde.A @ Z[N] <= tube.Xf_tilde.b)
+
+        cost = cp.square(V[0] + tube.K_e[0] @ (x0 - Z[0]) - u_D) + EPS * cp.sum_squares(V)
+
         self.Z, self.V, self.x0, self.u_D = Z, V, x0, u_D
         self.problem = cp.Problem(cp.Minimize(cost), constraints)
         self.spread = np.array([lp_max(e, tube.E.A, tube.E.b) for e in np.eye(nx)])  # E is symmetric
