@@ -59,7 +59,7 @@ def default_tuning(kind: str, p: Truck) -> Tuning:
         return tuning
     elif kind == "tube":
         # angle_lim > 20 deg: with z_0 in X_tilde = X - E, the accepted hitch angle cannot exceed angle_lim
-        tuning = Tuning(40, np.diag([1.0, 100.0, 150.0]), np.eye(1), angle_lim=np.deg2rad(21.0))
+        tuning = Tuning(40, np.diag([1.0, 1.0, 1.0]), np.eye(1), angle_lim=np.deg2rad(15.0)) #tuning = Tuning(40, np.diag([1.0, 100.0, 150.0]), np.eye(1), angle_lim=np.deg2rad(21.0))
         return tuning
     elif kind == "nonlinear":
         if len(p.trailers) == 1:
