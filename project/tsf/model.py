@@ -287,7 +287,9 @@ def linearization_error(
     pose_lat = corners(x_full, p)[:, 1]
     pred_lat = C @ x_full[1:] + c0[:, None]
     errors = pose_lat - pred_lat
-    r_lo = np.min(errors)
-    r_hi = np.max(errors)
+    # r_lo = np.min(errors)
+    # r_hi = np.max(errors)
+    r_lo = np.min(errors, axis=1)
+    r_hi = np.max(errors, axis=1)
 
     return w_max, r_lo, r_hi

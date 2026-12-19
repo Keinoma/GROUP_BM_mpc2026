@@ -103,8 +103,8 @@ def compare_tube_tunings(
 
     weightings = {
         r"$Q=I$": np.eye(3),
-        r"$Q=\mathrm{diag}(1,150,100)$$": np.diag([1.0, 150.0, 100.0]),
-        r"$Q=\mathrm{diag}(1,100,150)$$": np.diag([1.0, 100.0, 150.0]),
+        r"$Q=\mathrm{diag}(1,150,100)$": np.diag([1.0, 150.0, 100.0]),
+        r"$Q=\mathrm{diag}(1,100,150)$": np.diag([1.0, 100.0, 150.0]),
         r"$Q=\mathrm{diag}(1,100,100)$": np.diag([1.0, 100.0, 100.0]),
     }
 
