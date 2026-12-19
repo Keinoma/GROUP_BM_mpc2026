@@ -17,7 +17,7 @@ try:
 
     # Maximum allowed hitch angle in X_tilde
     # Adapt the direction to the actual state ordering.
-    phi_direction = np.array([0.0, 1.0, 0.0])
+    phi_direction = np.array([0.0, 0.0, 1.0])
 
     phi_max_positive = lp_max(phi_direction, tube.X_tilde.A, tube.X_tilde.b)
 
@@ -47,7 +47,8 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from tsf.model import Truck
-from tsf.filters import TubeFilter, default_tuning
+from tsf.sets import lp_max
+from tsf.filters import TubeFilter, Tuning, default_tuning
 
 MIN_HITCH_ANGLE_DEG = 20.0
 MIN_STEERING_RATIO = 0.7
@@ -59,7 +60,7 @@ def accepted_hitch_angle(filter_, tol_deg=0.1, max_angle_deg=89.0):
     low = 0.0
     high = np.deg2rad(max_angle_deg)
 
-    # Tube state: [py, phi, theta]
+    # Tube state: [py, theta, phi]
     def initial_state(phi):
         x0 = np.zeros(4)
         x0[3] = phi
@@ -122,6 +123,7 @@ def compare_tube_tunings(
 
                 # Remaining steering authority in reverse
                 u_tilde = filter_.tube.u_tilde
+                phi_tight = lp_max(np.array([0.0, 0.0, 1.0]), filter_.tube.X_tilde.A, filter_.tube.X_tilde.b)
                 steering_ratio = u_tilde / p.u_max
                 steering = 100.0 * steering_ratio
 
@@ -136,6 +138,7 @@ def compare_tube_tunings(
                     f"u_tilde={u_tilde:.5f}, "
                     f"u_max={p.u_max:.5f}, "
                     f"steering={steering:.2f}%, "
+                    f"tightened phi bound={np.rad2deg(phi_tight):.2f} deg, "
                     f"requirements={'PASS' if valid else 'FAIL'}"
                 )
 
@@ -177,8 +180,39 @@ def compare_tube_tunings(
     return results, steering_results
 
 
+def one_at_a_time(p, width=12.0, d=-1, ds=0.25, tol_deg=0.1):
+    """Todo 3.4: start from the first tuning (N=40, Q=I, R=1, angle_lim=15 deg) and change
+    one value at a time, printing u_tilde, the tightened hitch bound and the accepted angle."""
+    first = Tuning(40, np.eye(3), np.eye(1), angle_lim=np.deg2rad(15.0))
+    variants = [
+        ("first tuning", first),
+        ("angle_lim=10 deg", replace(first, angle_lim=np.deg2rad(10.0))),
+        ("angle_lim=20 deg", replace(first, angle_lim=np.deg2rad(20.0))),
+        ("angle_lim=25 deg", replace(first, angle_lim=np.deg2rad(25.0))),
+        ("R=0.1", replace(first, R=0.1 * np.eye(1))),
+        ("R=10", replace(first, R=10.0 * np.eye(1))),
+        ("Q=diag(1,100,150)", replace(first, Q=np.diag([1.0, 100.0, 150.0]))),
+        ("final (default_tuning)", default_tuning("tube", p)),
+    ]
+    for label, tuning in variants:
+        try:
+            filter_ = TubeFilter(p, width, d, ds, tuning=tuning)
+        except ValueError as e:  # nothing left after tightening
+            print(f"{label}: invalid tuning: {e}")
+            continue
+        tube = filter_.tube
+        phi_tight = lp_max(np.array([0.0, 0.0, 1.0]), tube.X_tilde.A, tube.X_tilde.b)
+        angle = accepted_hitch_angle(filter_, tol_deg=tol_deg)
+        print(
+            f"{label}: u_tilde/u_max={tube.u_tilde / p.u_max:.3f}, "
+            f"tightened phi bound={np.rad2deg(phi_tight):.2f} deg, accepted angle={angle:.2f} deg"
+        )
+
+
 def main():
     p = Truck()
+
+    one_at_a_time(p)
 
     angles, steering = compare_tube_tunings(p)
 

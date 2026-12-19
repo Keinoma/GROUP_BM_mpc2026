@@ -51,11 +51,15 @@ def default_tuning(kind: str, p: Truck) -> Tuning:
     x = (y, theta, phi_1, ..., phi_n). The filters, the scripts and the tests use it unless they
     are given another."""
     # TODO: horizon N, LQR weights Q (3 x 3) and R (1 x 1), and angle_lim (tube and nonlinear filters) of each filter
+    if kind in ("linear", "tube") and len(p.trailers) != 1:
+        # only the nonlinear filter is tuned for several trailers (bonus); the scripts skip the others
+        raise NotImplementedError(f"no {kind} tuning for {len(p.trailers)} trailers")
     if kind == "linear":
         tuning = Tuning(20, np.diag([1.0, 100.0, 100.0]), 1000 * np.eye(1))
         return tuning
     elif kind == "tube":
-        tuning = Tuning(40, np.diag([1.0, 100.0, 150.0]), np.eye(1), angle_lim=np.deg2rad(20.0))
+        # angle_lim > 20 deg: with z_0 in X_tilde = X - E, the accepted hitch angle cannot exceed angle_lim
+        tuning = Tuning(40, np.diag([1.0, 100.0, 150.0]), np.eye(1), angle_lim=np.deg2rad(21.0))
         return tuning
     elif kind == "nonlinear":
         if len(p.trailers) == 1:
@@ -122,13 +126,13 @@ def linear_setup(
 
     K = lqr(A, B, tuning.Q, tuning.R)
 
+    # TODO: Xf: maximal invariant set of A + B K in X and |K x| <= u_max
     H2 = np.vstack([H, K, -K])
     h2 = np.concatenate([h, [p.u_max, p.u_max]])  # concatenate garde le type "vecteur". Vstack aurait foutu le boxon
     X2 = Polyhedron.from_Hrep(H2, h2)
     Xf = max_invariant_set(A + B @ K, X2)
 
     return LinearSetup(A, B, K, X, Xf)
-    # TODO: Xf: maximal invariant set of A + B K in X and |K x| <= u_max
 
 
 def lqr(A: np.ndarray, B: np.ndarray, Q: np.ndarray, R: np.ndarray) -> np.ndarray:
@@ -261,10 +265,11 @@ def tube_setup(
     if X_tilde.is_empty:
         raise ValueError("tube MPC: the tightened state set is empty")
 
-    u_error = lp_max(K_e[0], E.A, E.b)
+    u_error = max(lp_max(K_e[0], E.A, E.b), lp_max(-K_e[0], E.A, E.b)) #unuseful for a symmetric E, but just more understandable
     u_tilde = p.u_max - u_error
     if u_tilde <= 0.0:
         raise ValueError("tube MPC: the tightened input bound is non-positive")
+    
     # la loi terminale v = K z doit aussi respecter la borne resserrée |K z| <= u_tilde
     H = np.vstack([X_tilde.A, K, -K])
     h = np.concatenate([X_tilde.b, [u_tilde, u_tilde]])
@@ -347,7 +352,7 @@ class TubeFilter:
         constraints.append(tube.E.A @ (x0 - Z[0]) <= tube.E.b)
         for k in range(N):
             constraints.append(Z[k + 1] == tube.A @ Z[k] + tube.B @ V[k])
-            constraints.append(tube.X_tilde.A @ Z[k + 1] <= tube.X_tilde.b)
+            constraints.append(tube.X_tilde.A @ Z[k] <= tube.X_tilde.b)
             constraints.append(cp.abs(V[k]) <= tube.u_tilde)
         constraints.append(tube.Xf_tilde.A @ Z[N] <= tube.Xf_tilde.b)
 

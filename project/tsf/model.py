@@ -219,7 +219,6 @@ def jackknife_angle(p: Truck) -> float:
         return np.pi / 2
 
     return brentq(dphi1, 0, np.pi / 2)
-    # raise NotImplementedError("TODO: the steady-state hitch angle at full lock, u = u_max (a root for brentq)")
 
 
 def discrete_linear_model(p: Truck, d: int, ds: float) -> tuple[np.ndarray, np.ndarray]:
