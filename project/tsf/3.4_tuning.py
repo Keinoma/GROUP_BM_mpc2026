@@ -142,8 +142,6 @@ def compare_tube_tunings(
                 results[label].append(angle)
                 steering_results[label].append(steering)
 
-                print(f"{label}, N={N:2d}: angle={angle:.2f} deg, steering={steering:.2f}%")
-
             except (ValueError, RuntimeError) as e:
                 results[label].append(np.nan)
                 steering_results[label].append(np.nan)

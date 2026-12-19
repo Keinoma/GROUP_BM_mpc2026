@@ -34,50 +34,38 @@ def max_invariant_set(A_cl: np.ndarray, X: Polyhedron, max_iter: int = 500, tol:
 
 
 def max_robust_invariant_set(
-    A_cl: np.ndarray,
-    X: Polyhedron,
-    W: Polyhedron,
-    max_iter: int = 500,
-    tol: float = 1e-9,
+    A_cl: np.ndarray, X: Polyhedron, W: Polyhedron,
+    max_iter: int = 500, tol: float = 1e-9
 ) -> Polyhedron:
-
+    """Maximal robust invariant set of x+ = A_cl x + w, w in W, inside X."""
     O = X
     F_new, f_new = X.A, X.b
 
-    for iteration in range(max_iter):
-        # Check whether the current invariant-set candidate is feasible.
-        feasibility = linprog(
-            np.zeros(O.A.shape[1]),
-            A_ub=O.A,
-            b_ub=O.b,
-            bounds=[(None, None)] * O.A.shape[1],
-            method="highs",
-        )
-
-        print(f"Iteration {iteration}: constraints={len(O.b)}, feasible={feasibility.success}")
-
-        if not feasibility.success:
-            raise ValueError(
-                f"Candidate invariant set became infeasible at iteration {iteration}: {feasibility.message}"
-            )
-
+    for _ in range(max_iter):
         F_pre = F_new @ A_cl
-        f_pre = np.array([f - lp_max(a, W.A, W.b) for a, f in zip(F_new, f_new)])
+        f_pre = np.array([
+            f - lp_max(a, W.A, W.b)
+            for a, f in zip(F_new, f_new)
+        ])
 
-        cuts = [i for i in range(len(f_pre)) if lp_max(F_pre[i], O.A, O.b) > f_pre[i] + tol]
+        cuts = [
+            i for i in range(len(f_pre))
+            if lp_max(F_pre[i], O.A, O.b) > f_pre[i] + tol
+        ]
 
         if not cuts:
             O.minHrep()
             return O
 
         F_new, f_new = F_pre[cuts], f_pre[cuts]
-
         O = Polyhedron.from_Hrep(
             np.vstack((O.A, F_new)),
-            np.concatenate((O.b, f_new)),
+            np.concatenate((O.b, f_new))
         )
 
-    raise RuntimeError(f"Maximal robust invariant set did not converge after {max_iter} iterations")
+    raise RuntimeError(
+        f"maximal robust invariant set did not converge after {max_iter} iterations"
+    )
 
 
 def min_robust_invariant_support(A_cl: np.ndarray, W: Polyhedron, C: np.ndarray, tol: float = 1e-2) -> np.ndarray:

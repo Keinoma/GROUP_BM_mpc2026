@@ -185,7 +185,6 @@ def nonlinear_setup(
     tuning = default_tuning("nonlinear", p) if tuning is None else tuning
     A, B, X, W = robust_constraints(p, width, d, ds, margin, cast(float, tuning.angle_lim))
     K = lqr(A, B, tuning.Q, tuning.R)
-    A_cl = A + B @ K
 
     # TODO: Xf: maximal robust invariant set of A + B K in X and |K x| <= u_max, errors in W
     H2 = np.vstack([X.A, K, -K])
@@ -260,13 +259,12 @@ def tube_setup(
 
     X_tilde = tighten(X, E)
     if X_tilde.is_empty:
-        raise RuntimeError("tube MPC: the tightened terminal set is empty, reduce the horizon or the corridor width")
+        raise ValueError("tube MPC: the tightened state set is empty")
 
     u_error = lp_max(K_e[0], E.A, E.b)
     u_tilde = p.u_max - u_error
     if u_tilde <= 0.0:
-        raise RuntimeError("tube MPC: the tightened input bound is negative, reduce the corridor width")
-
+        raise ValueError("tube MPC: the tightened input bound is non-positive")
     # la loi terminale v = K z doit aussi respecter la borne resserrée |K z| <= u_tilde
     H = np.vstack([X_tilde.A, K, -K])
     h = np.concatenate([X_tilde.b, [u_tilde, u_tilde]])
