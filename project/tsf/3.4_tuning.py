@@ -1,3 +1,5 @@
+# old tuning file. Not the one used anymore. The current one : 34tuning.py
+
 """import numpy as np
 
 from tsf.filters import tube_setup, default_tuning
@@ -40,6 +42,7 @@ Tests the reverse filter (d=-1), measuring:
 
 Angles are reported in degrees.
 """
+# old tuning file. Not the one used anymore. The current one : 34tuning.py
 
 from dataclasses import replace
 
