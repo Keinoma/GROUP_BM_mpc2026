@@ -72,7 +72,7 @@ def compare_linear_tunings(
 
     for label, Q in weightings.items():
         for N in horizons:
-            tuning = replace(base, N=N, Q=Q, R=np.eye(1))
+            tuning = replace(base, N=N, Q=Q, R=1000 * np.eye(1))
             filter_ = LinearFilter(p, width, d, ds, tuning=tuning)
             angle = accepted_hitch_angle(filter_, tol_deg=tol_deg)
             results[label].append(angle)

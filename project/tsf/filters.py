@@ -59,7 +59,9 @@ def default_tuning(kind: str, p: Truck) -> Tuning:
         return tuning
     elif kind == "tube":
         # angle_lim > 20 deg: with z_0 in X_tilde = X - E, the accepted hitch angle cannot exceed angle_lim
-        tuning = Tuning(40, np.diag([1.0, 200.0, 500.0]), np.eye(1)*400, angle_lim=np.deg2rad(20.5)) #tuning = Tuning(40, np.diag([1.0, 100.0, 150.0]), np.eye(1), angle_lim=np.deg2rad(21.0))
+        tuning = Tuning(
+            40, np.diag([1.0, 200.0, 500.0]), np.eye(1) * 400, angle_lim=np.deg2rad(20.5)
+        )  # tuning = Tuning(40, np.diag([1.0, 100.0, 150.0]), np.eye(1), angle_lim=np.deg2rad(21.0))
         return tuning
     elif kind == "nonlinear":
         if len(p.trailers) == 1:
@@ -265,11 +267,13 @@ def tube_setup(
     if X_tilde.is_empty:
         raise ValueError("tube MPC: the tightened state set is empty")
 
-    u_error = max(lp_max(K_e[0], E.A, E.b), lp_max(-K_e[0], E.A, E.b)) #unuseful for a symmetric E, but just more understandable
+    u_error = max(
+        lp_max(K_e[0], E.A, E.b), lp_max(-K_e[0], E.A, E.b)
+    )  # unuseful for a symmetric E, but just more understandable
     u_tilde = p.u_max - u_error
     if u_tilde <= 0.0:
         raise ValueError("tube MPC: the tightened input bound is non-positive")
-    
+
     # la loi terminale v = K z doit aussi respecter la borne resserrée |K z| <= u_tilde
     H = np.vstack([X_tilde.A, K, -K])
     h = np.concatenate([X_tilde.b, [u_tilde, u_tilde]])
