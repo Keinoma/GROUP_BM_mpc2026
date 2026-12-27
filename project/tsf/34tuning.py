@@ -154,15 +154,15 @@ def main():
     print(f"table saved to {out}")"""
     
     
-    tuning = Tuning(40, np.diag([1.0, 200.0, 500.0]), np.eye(1)*400, angle_lim=np.deg2rad(20.5))
+    tuning = Tuning(40, np.diag([1.0, 1.0, 1.0]), np.eye(1)*400, angle_lim=np.deg2rad(20.0))
     filt = TubeFilter(p, 12.0, -1, 0.25, tuning=tuning)
     _, _, _ = check_specs(p, tuning, filt)
 
     print("************************************3")
 
-    tuning = Tuning(40, np.diag([1.0, 100.0, 150.0]), np.eye(1), angle_lim=np.deg2rad(21.0))
+    """tuning = Tuning(40, np.diag([1.0, 100.0, 150.0]), np.eye(1), angle_lim=np.deg2rad(21.0))
     filt = TubeFilter(p, 12.0, -1, 0.25, tuning=tuning)
-    _, _, _ = check_specs(p, tuning, filt)
+    _, _, _ = check_specs(p, tuning, filt)"""
 
 if __name__ == "__main__":
     main()
