@@ -12,7 +12,7 @@ phi = np.linspace(0, np.pi / 2, 500)
 
 
 def phi_dot(phi, d, u, L1, M):
-    return d * (u / (1 - M * u * np.cos(phi)) - np.sin(phi) / (L1 + M * np.cos(phi)))
+    return d * (u - (np.sin(phi) - M * u * np.cos(phi)) / L1)
 
 
 plt.plot(np.rad2deg(phi), np.rad2deg(phi_dot(phi, 1, p.u_max, L1, p.M)), label="Forward")
