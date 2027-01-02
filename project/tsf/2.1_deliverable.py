@@ -24,12 +24,12 @@ WEIGHTINGS = {
     "identity": {
         "label": r"$Q=I,\ R=1$",
         "Q": np.eye(3),
-        "R": 1000 * np.eye(1),
+        "R": np.eye(1),
     },
     "weighted": {
-        "label": r"$Q=\mathrm{diag}(1,100,100),\ R=1000$",
+        "label": r"$Q=\mathrm{diag}(1,100,100),\ R=1$",
         "Q": np.diag([1.0, 100.0, 100.0]),
-        "R": 1000 * np.eye(1),
+        "R": np.eye(1),
     },
 }
 
@@ -120,7 +120,7 @@ def plot_feasible_sets(p):
             ax.set_title(f"{projection_info['title']}\n{weighting['label']}")
 
             ax.grid(True)
-            ax.set_aspect("equal", adjustable="datalim")
+            ax.set_aspect("auto", adjustable="datalim")
 
             filename = f"sets_{name}_{projection_name}.pdf"
 

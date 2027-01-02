@@ -1,232 +1,168 @@
-# old tuning file. Not the one used anymore. The current one : 34tuning.py
-
-"""import numpy as np
-
-from tsf.filters import tube_setup, default_tuning
-from tsf.sets import lp_max
-from tsf.model import Truck
-
-p = Truck()
-tuning = default_tuning("tube", p)
-
-try:
-    tube = tube_setup(p, 12.0, -1, 0.25, tuning=tuning)
-
-    # Remaining steering authority
-    print("u_tilde:", tube.u_tilde)
-    print("u_max:", p.u_max)
-    print("Remaining steering (%):", 100 * tube.u_tilde / p.u_max)
-
-    # Maximum allowed hitch angle in X_tilde
-    # Adapt the direction to the actual state ordering.
-    phi_direction = np.array([0.0, 0.0, 1.0])
-
-    phi_max_positive = lp_max(phi_direction, tube.X_tilde.A, tube.X_tilde.b)
-
-    phi_max_negative = lp_max(-phi_direction, tube.X_tilde.A, tube.X_tilde.b)
-
-    phi_max = max(phi_max_positive, phi_max_negative)
-
-    print("Maximum allowed hitch angle (rad):", phi_max)
-    print("Maximum allowed hitch angle (deg):", np.degrees(phi_max))
-
-except ValueError as e:
-    print("Invalid tuning:", e)
-"""
-
-"""Experiments for Todo 3.4: tuning the tube filter.
-
-Tests the reverse filter (d=-1), measuring:
-- Maximum accepted initial hitch angle.
-- Remaining steering authority.
-
-Angles are reported in degrees.
-"""
-# old tuning file. Not the one used anymore. The current one : 34tuning.py
-
+from contextlib import redirect_stdout
 from dataclasses import replace
+from datetime import datetime
+from io import StringIO
+from pathlib import Path
 
-import matplotlib.pyplot as plt
 import numpy as np
 
 from tsf.model import Truck
 from tsf.sets import lp_max
-from tsf.filters import TubeFilter, Tuning, default_tuning
+from tsf.filters import TubeFilter, default_tuning, Tuning, TubeSetup
 
-MIN_HITCH_ANGLE_DEG = 20.0
-MIN_STEERING_RATIO = 0.7
-
-
-def accepted_hitch_angle(filter_, tol_deg=0.1, max_angle_deg=89.0):
-    """Find the largest accepted positive initial hitch angle."""
-
-    low = 0.0
-    high = np.deg2rad(max_angle_deg)
-
-    # Tube state: [py, theta, phi]
-    def initial_state(phi):
-        x0 = np.zeros(4)
-        x0[3] = phi
-        return x0
-
-    filter_.reset()
-    if not filter_.solve(initial_state(low), 0.0).ok:
-        raise RuntimeError("The filter does not accept zero hitch angle.")
-
-    filter_.reset()
-    if filter_.solve(initial_state(high), 0.0).ok:
-        raise RuntimeError(f"The upper bound ({max_angle_deg} deg) is still accepted.")
-
-    tol = np.deg2rad(tol_deg)
-
-    while high - low > tol:
-        mid = 0.5 * (low + high)
-
-        filter_.reset()
-        plan = filter_.solve(initial_state(mid), 0.0)
-
-        if plan.ok:
-            low = mid
-        else:
-            high = mid
-
-    return float(np.rad2deg(low))
+    
+def accepts(phi, filt: TubeFilter):
+        filt.reset()
+        return filt.solve(np.array([0.0, 0.0, 0.0, phi]), 0.0).ok
 
 
-def compare_tube_tunings(
-    p,
-    width=12.0,
-    d=-1,
-    ds=0.25,
-    horizons=(5, 10, 20, 30, 40, 50, 75, 100, 125, 150, 175, 200),
-    tol_deg=0.1,
-):
-    """Compare Q weightings over different prediction horizons."""
+def check_specs(p: Truck, tuning: Tuning, filt: TubeFilter):
+    print("==============================================")
+    print("- TUNING: ")
+    print(
+        f"N = {tuning.N}, Q = diag{tuple(np.diag(tuning.Q).tolist())}, "
+        f"R = {tuning.R.item():g}, angle_lim = {np.rad2deg(tuning.angle_lim):.1f} deg"
+    )
+    print("- RESULTS: ")
 
-    base = default_tuning("tube", p)
+    # 1) Steering authority left for the nominal system
+    tube = filt.tube
+    ratio = tube.u_tilde / p.u_max
+    print(f"utilde/umax = {ratio:.3f}         (spec >= 0.7)")
 
-    weightings = {
-        r"$Q=I$": np.eye(3),
-        r"$Q=\mathrm{diag}(1,150,100)$": np.diag([1.0, 150.0, 100.0]),
-        r"$Q=\mathrm{diag}(1,100,150)$": np.diag([1.0, 100.0, 150.0]),
-        r"$Q=\mathrm{diag}(1,100,100)$": np.diag([1.0, 100.0, 100.0]),
-    }
+    # 2) Tightened hitch bound: max phi in X_tilde, state x = (y, theta, phi)
+    phi_tight = lp_max(np.array([0.0, 0.0, 1.0]), tube.X_tilde.A, tube.X_tilde.b)
+    print(f"phi tight = {np.rad2deg(phi_tight):.2f} deg")
 
-    results = {label: [] for label in weightings}
-    steering_results = {label: [] for label in weightings}
+    # 3) Accepted angle: largest phi such that solve(xfull = (0, 0, 0, phi), u_D = 0).ok
+    lo, hi = 0.0, np.deg2rad(89.0)
+    while hi - lo > np.deg2rad(0.1):  # bisection, 0.1 deg precision
+        mid = 0.5 * (lo + hi)
+        lo, hi = (mid, hi) if accepts(mid, filt) else (lo, mid)
+    print(f"accepted phi = {np.rad2deg(lo):.2f} deg   (spec >= 20)")
 
-    for label, Q in weightings.items():
-        for N in horizons:
-            tuning = replace(base, N=N, Q=Q, R=np.eye(1))
+    return ratio, phi_tight, lo
 
-            try:
-                filter_ = TubeFilter(p, width, d, ds, tuning=tuning)
+def correct_R_to_keep_ratio(Q, ratio_wanted):
+    R = np.eye(1)
+    approx_Q_value = np.sum(np.diag(Q))/Q.shape[0]
 
-                angle = accepted_hitch_angle(filter_, tol_deg=tol_deg)
-
-                # Remaining steering authority in reverse
-                u_tilde = filter_.tube.u_tilde
-                phi_tight = lp_max(np.array([0.0, 0.0, 1.0]), filter_.tube.X_tilde.A, filter_.tube.X_tilde.b)
-                steering_ratio = u_tilde / p.u_max
-                steering = 100.0 * steering_ratio
-
-                steering_ok = steering_ratio >= MIN_STEERING_RATIO
-                angle_ok = angle >= MIN_HITCH_ANGLE_DEG
-
-                valid = steering_ok and angle_ok
-
-                print(
-                    f"{label}, N={N:2d}: "
-                    f"angle={angle:.2f} deg, "
-                    f"u_tilde={u_tilde:.5f}, "
-                    f"u_max={p.u_max:.5f}, "
-                    f"steering={steering:.2f}%, "
-                    f"tightened phi bound={np.rad2deg(phi_tight):.2f} deg, "
-                    f"requirements={'PASS' if valid else 'FAIL'}"
-                )
-
-                results[label].append(angle)
-                steering_results[label].append(steering)
-
-            except (ValueError, RuntimeError) as e:
-                results[label].append(np.nan)
-                steering_results[label].append(np.nan)
-
-                print(f"{label}, N={N:2d}: Invalid tuning: {e}")
-
-    # Plot accepted hitch angle
-    for label, angles in results.items():
-        plt.plot(horizons, angles, marker="o", label=label)
-
-    plt.axhline(20.0, linestyle="--", label="20 degree requirement")
-    plt.xlabel("Prediction horizon N")
-    plt.ylabel("Accepted hitch angle (degrees)")
-    plt.title("Tube filter: accepted hitch angle vs horizon")
-    plt.grid(True)
-    plt.legend()
-    plt.tight_layout()
-    plt.show()
-
-    # Plot remaining steering authority
-    for label, values in steering_results.items():
-        plt.plot(horizons, values, marker="o", label=label)
-
-    plt.axhline(70.0, linestyle="--", label="70% requirement")
-    plt.xlabel("Prediction horizon N")
-    plt.ylabel("Remaining steering authority (%)")
-    plt.title("Tube filter: remaining steering vs horizon")
-    plt.grid(True)
-    plt.legend()
-    plt.tight_layout()
-    plt.show()
-
-    return results, steering_results
+    return R * approx_Q_value * ratio_wanted
+     
 
 
-def one_at_a_time(p, width=12.0, d=-1, ds=0.25, tol_deg=0.1):
-    """Todo 3.4: start from the first tuning (N=40, Q=I, R=1, angle_lim=15 deg) and change
-    one value at a time, printing u_tilde, the tightened hitch bound and the accepted angle."""
-    first = Tuning(40, np.eye(3), np.eye(1), angle_lim=np.deg2rad(15.0))
-    variants = [
-        ("first tuning", first),
-        ("angle_lim=10 deg", replace(first, angle_lim=np.deg2rad(10.0))),
-        ("angle_lim=20 deg", replace(first, angle_lim=np.deg2rad(20.0))),
-        ("angle_lim=25 deg", replace(first, angle_lim=np.deg2rad(25.0))),
-        ("R=0.1", replace(first, R=0.1 * np.eye(1))),
-        ("R=10", replace(first, R=10.0 * np.eye(1))),
-        ("Q=diag(1,100,150)", replace(first, Q=np.diag([1.0, 100.0, 150.0]))),
-        ("final (default_tuning)", default_tuning("tube", p)),
-    ]
-    for label, tuning in variants:
-        try:
-            filter_ = TubeFilter(p, width, d, ds, tuning=tuning)
-        except ValueError as e:  # nothing left after tightening
-            print(f"{label}: invalid tuning: {e}")
+
+def print_table(rows):
+    """rows: (param, value, ratio, phi_tight, phi_acc), ratio = None if invalid tuning."""
+    print("\n" + "=" * 64)
+    print(f"{'param':<9}{'value':>8} | {'utilde/umax':>11} {'phi tight':>10} {'phi acc':>9} | specs")
+    print("-" * 64)
+    for param, value, ratio, phi_t, phi_a, *_ in rows:
+        if ratio is None:
+            print(f"{param:<9}{value:>8g} | {'invalid tuning':>32} | FAIL")
             continue
-        tube = filter_.tube
-        phi_tight = lp_max(np.array([0.0, 0.0, 1.0]), tube.X_tilde.A, tube.X_tilde.b)
-        angle = accepted_hitch_angle(filter_, tol_deg=tol_deg)
+        ok = ratio >= 0.7 and np.rad2deg(phi_a) >= 20.0
         print(
-            f"{label}: u_tilde/u_max={tube.u_tilde / p.u_max:.3f}, "
-            f"tightened phi bound={np.rad2deg(phi_tight):.2f} deg, accepted angle={angle:.2f} deg"
+            f"{param:<9}{value:>8g} | {ratio:>11.3f} {np.rad2deg(phi_t):>9.2f}° {np.rad2deg(phi_a):>8.2f}° | "
+            f"{'PASS' if ok else 'FAIL'}"
         )
+    print("=" * 64)
+
+
+def print_grid(rows):
+    """One row per weight, one column per tested value; each cell: utilde/umax, phi tight, phi acc.
+    Last column: K_e for each tested value of that weight.
+    rows: (param, value, ratio, phi_tight, phi_acc, K_e), ratio = None if invalid tuning. * = both specs met."""
+    params = list(dict.fromkeys(r[0] for r in rows))
+    values = list(dict.fromkeys(r[1] for r in rows))
+    cell = {(r[0], r[1]): r[2:5] for r in rows}
+    gain = {(r[0], r[1]): r[5] for r in rows}
+    w = 10
+    sep = "-" * (22 + (w + 3) * len(values) + 40)
+    print("\n" + sep)
+    print(f"{'param':<8}{'metric':<14}" + "".join(f" | {v:>{w}g}" for v in values) + " | K_e = [k_y, k_theta, k_phi]")
+    print(sep)
+    for param in params:
+        n = max(3, len(values))
+        lines = [f"{param:<8}{'utilde/umax':<14}", f"{'':<8}{'phi tight':<14}", f"{'':<8}{'phi acc':<14}"]
+        lines += [f"{'':<22}"] * (n - 3)
+        for v in values:
+            ratio, phi_t, phi_a = cell.get((param, v), (None, None, None))
+            if ratio is None:
+                txt = ["invalid", "-", "-"]
+            else:
+                ok = ratio >= 0.7 and np.rad2deg(phi_a) >= 20.0
+                txt = [f"{ratio:.3f}", f"{np.rad2deg(phi_t):.2f} deg", f"{np.rad2deg(phi_a):.2f} deg" + ("*" if ok else " ")]
+            txt += [""] * (n - 3)
+            for k in range(n):
+                lines[k] += f" | {txt[k]:>{w}}"
+        for k in range(n):
+            if k < len(values):
+                K = gain.get((param, values[k]))
+                ktxt = "invalid" if K is None else "[" + " ".join(f"{x:+.3g}" for x in np.ravel(K)) + "]"
+                lines[k] += f" | {values[k]:>6g}: {ktxt}"
+        print("\n".join(lines))
+        print(sep)
+    print("* = specs met (utilde/umax >= 0.7 and phi acc >= 20 deg)")
 
 
 def main():
-    p = Truck()
+    p = Truck()  
 
-    one_at_a_time(p)
+    tuning = default_tuning("tube", p)
+    tuning = replace(tuning, angle_lim=np.deg2rad(20.1))
+    R = tuning.R*25
+    Q_rel_R = R.item()
+    """for i in range(10):
+        tuning = replace(tuning, R=R)
+        filt = TubeFilter(p, 12.0, -1, 0.25, tuning=tuning) # Tube filter in reverse, 12 m corridor, 0.25 m step
+        ratio, _, _ = check_specs(p, tuning, filt)
 
-    angles, steering = compare_tube_tunings(p)
+        if ratio>=0.7:
+            Q_rel_R = R.item()
+            print(f"R_specs = {Q_rel_R}, for Q = identity")
+            break
+        else:
+            R*=2"""
+    Q_rel_R = 400.0
+    tuning = replace(tuning, R=R*400.0) 
+    ## Just pr pas refaire la boucle
 
-    print("\nFinal accepted hitch angles:")
-    for label, values in angles.items():
-        print(f"{label}: {values}")
+    # Q tuning: one weight at a time (others = 1), R fixed at 400
+    """tuning = replace(tuning, R=400.0 * np.eye(1))
+    names = ["q_y", "q_theta", "q_phi"]
+    rows = []
+    for i in range(3):
+        for q in [0.1, 1.0, 10.0, 100.0, 200.0, 500.0, 1000.0]:
+            diag = np.ones(3)
+            diag[i] = q
+            tuning = replace(tuning, Q=np.diag(diag))
+            print(f"\n>>> {names[i]} = {q:g}")
+            try:
+                filt = TubeFilter(p, 12.0, -1, 0.25, tuning=tuning)
+                rows.append((names[i], q, *check_specs(p, tuning, filt), filt.tube.K_e))
+            except ValueError as e:  # X_tilde empty or u_tilde <= 0
+                print(f"invalid tuning: {e}")
+                rows.append((names[i], q, None, None, None, None))
+    buf = StringIO()
+    with redirect_stdout(buf):
+        print_grid(rows)
+    table = buf.getvalue()
+    print(table)
+    out = Path(__file__).parent / f"q_tuning_{datetime.now():%Y%m%d_%H%M%S}.txt"
+    out.write_text(table, encoding="utf-8")
+    print(f"table saved to {out}")"""
+    
+    
+    tuning = Tuning(40, np.diag([1.0, 1.0, 1.0]), np.eye(1)*400, angle_lim=np.deg2rad(20.0))
+    filt = TubeFilter(p, 12.0, -1, 0.25, tuning=tuning)
+    _, _, _ = check_specs(p, tuning, filt)
 
-    print("\nFinal steering authority:")
-    for label, values in steering.items():
-        print(f"{label}: {values}")
+    print("************************************3")
 
+    """tuning = Tuning(40, np.diag([1.0, 100.0, 150.0]), np.eye(1), angle_lim=np.deg2rad(21.0))
+    filt = TubeFilter(p, 12.0, -1, 0.25, tuning=tuning)
+    _, _, _ = check_specs(p, tuning, filt)"""
 
 if __name__ == "__main__":
     main()

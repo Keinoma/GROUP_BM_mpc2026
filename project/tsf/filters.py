@@ -375,7 +375,7 @@ class TubeFilter:
         t0 = time.perf_counter()
         theta_a, s = align(xfull[2])
         self.x0.value, self.u_D.value = aligned(xfull, theta_a, s), u_D
-        self.problem.solve(solver=cp.PIQP)
+        self.problem.solve(solver=cp.PIQP)#, verbose=True)
         if self.problem.status != cp.OPTIMAL:
             return Plan(False, None, self.problem.status, time.perf_counter() - t0)
         Z, V = cast(np.ndarray, self.Z.value), cast(np.ndarray, self.V.value)[:, 0]
